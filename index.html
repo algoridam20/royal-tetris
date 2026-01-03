@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>POKER-STACK: FIXED EDITION</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Courier+Prime:wght@700&display=swap');
+        :root { --neon: #22ff22; --bg: #050505; --gold: #ffd700; --purple: #bf00ff; --font: 'Courier Prime', monospace; --gap: 8px; }
+        body { background: #000; color: var(--neon); font-family: var(--font); margin: 0; padding: 0; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; touch-action: none; }
+        #cabinet { width: 357px; height: 98vh; border: 4px solid #222; background: var(--bg); display: flex; flex-direction: column; padding: var(--gap); padding-bottom: calc(var(--gap) * 12); box-sizing: border-box; position: relative; }
+        #header-row { display: grid; grid-template-columns: 1.1fr 1fr; gap: var(--gap); margin-bottom: var(--gap); }
+        .box { border: 2px solid var(--neon); padding: 6px; background: #000; height: 85px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; }
+        #queue-container { display: flex; gap: 4px; }
+        .q-card { width: 30px; height: 40px; background: #fff; border-radius: 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: bold; font-size: 10px; border: 1px solid #000; }
+        #game-container { display: flex; justify-content: center; align-items: center; position: relative; width: 100%; flex-grow: 1; margin-bottom: var(--gap); overflow: hidden; }
+        canvas { background: #001000; border: 2px solid var(--neon); width: 100%; height: 100%; image-rendering: pixelated; max-height: 460px; }
+        #controls-wrapper { display: flex; flex-direction: column; gap: var(--gap); }
+        .btn-row { display: grid; gap: var(--gap); }
+        .triad { grid-template-columns: 1fr 1.2fr 1fr; }
+        .btn { background: #111; border: 2px solid var(--neon); color: var(--neon); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: bold; cursor: pointer; -webkit-tap-highlight-color: transparent; box-shadow: 0 3px 0 #154415; transition: transform 0.05s; height: 48px; }
+        .btn.pressing { transform: translateY(3px); box-shadow: none; background: var(--neon); color: #000; }
+        #btn-drop { border-color: #fff; color: #fff; box-shadow: 0 3px 0 #444; height: 52px; font-size: 16px; width: 100%; position: relative; }
+        #btn-flip { border-color: var(--purple); color: var(--purple); box-shadow: 0 3px 0 #4a0063; background: #1a1a1a; }
+        @keyframes glitch { 0% { transform: translate(0); color: #fff; } 20% { transform: translate(-2px, 2px); color: #ff00ff; text-shadow: 2px 0 #00ffff; } 40% { transform: translate(-2px, -2px); color: #00ffff; text-shadow: -2px 0 #ff00ff; } 100% { transform: translate(0); } }
+        .glitching { animation: glitch 0.1s infinite; background: #333 !important; border-color: var(--gold) !important; }
+        #overlay, #game-over-ui { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.92); z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+        .mute-toggle { margin-top: 15px; font-size: 10px; display: flex; align-items: center; gap: 8px; color: var(--neon); cursor: pointer; }
+        input[type="text"] { background: #000; border: 1px solid var(--purple); color: #fff; padding: 6px; font-family: var(--font); text-align: center; margin-bottom: 8px; width: 140px; }
+        .hs-table { font-size: 11px; color: #fff; margin: 5px 0; width: 90%; border-collapse: collapse; }
+    </style>
+</head>
+<body>
+
+    <div id="cabinet">
+        <div id="header-row">
+            <div class="box">
+                <span style="font-size: 9px;">MULT: x<span id="perm-mult">1.0</span></span>
+                <span id="score-val" style="font-size: 18px; color: #fff;">0</span>
+                <span id="best-hand-val" style="font-size: 8px; color: var(--gold); border-top: 1px solid #333; padding-top: 2px;">BEST: ---</span>
+            </div>
+            <div class="box">
+                <span style="font-size: 9px;">NEXT:</span>
+                <div id="queue-container"></div>
+            </div>
+        </div>
+
+        <div id="game-container">
+            <canvas id="gameCanvas" width="280" height="440"></canvas>
+            <div id="overlay">
+                <button id="start-btn" class="btn" style="width: 160px; height: 55px; background: var(--purple); color: #fff;">INITIALIZE</button>
+                <label class="mute-toggle"><input type="checkbox" id="mute-heartbeat"> MUTE HEARTBEAT</label>
+            </div>
+            <div id="game-over-ui" style="display:none;">
+                <h2 style="color:var(--purple); margin:0;">SYSTEM BUSTED</h2>
+                <p id="final-score" style="color:#fff; margin: 8px;"></p>
+                <input type="text" id="player-name" maxlength="10" placeholder="NAME">
+                <button class="btn" style="width:100px; height:35px; margin:5px;" onclick="saveScore()">SAVE</button>
+                <table class="hs-table" id="hs-list"></table>
+                <button class="btn" style="width:160px; height:40px;" onclick="location.reload()">REBOOT</button>
+            </div>
+        </div>
+
+        <div id="controls-wrapper">
+            <div id="btn-drop" class="btn">SLAM</div>
+            <div class="btn-row triad">
+                <div id="btn-left" class="btn">LEFT</div>
+                <div id="btn-flip" class="btn">FLIP</div>
+                <div id="btn-right" class="btn">RIGHT</div>
+            </div>
+        </div>
+    </div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const COLS = 5, ROWS = 8; 
+const gridW = 56, gridH = 55;
+const SUITS = ['♠', '♥', '♦', '♣'], RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+const COLORS = { '♠': '#111', '♣': '#111', '♥': '#ff4444', '♦': '#ff4444' };
+
+let board = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+let score = 0, globalMult = 1.0, shake = 0, bestHandScore = 0;
+let nextQueue = [], currentCard = null, isGameOver = true;
+let cardCounter = 0, dropInterval = 1000, lastTime = 0, dropTimer = 0, beatTimer = 0;
+let floatingMsgs = [], heartbeatMuted = false, audio;
+
+function initAudio() { if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)(); }
+function playSound(f, type, dur, vol, t = (audio ? audio.currentTime : 0)) {
+    if (!audio || audio.state === 'suspended') return;
+    const o = audio.createOscillator(); const g = audio.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(audio.destination);
+    o.start(t); o.stop(t + dur);
+}
+
+const sfx = {
+    flip: () => playSound(800, 'square', 0.05, 0.02),
+    thud: () => { playSound(60, 'sine', 0.2, 0.2); shake = 4; },
+    beat: (isSecond) => { if (heartbeatMuted) return; playSound(isSecond ? 40 : 50, 'sine', 0.15, 0.15); playSound(isSecond ? 300 : 400, 'triangle', 0.3, 0.02); },
+    clear: (isRoyal) => { shake = isRoyal ? 40 : 12; document.getElementById('btn-drop').classList.add('glitching'); setTimeout(()=>document.getElementById('btn-drop').classList.remove('glitching'), 600); const freqs = isRoyal ? [523, 659, 783, 1046, 1318, 1567] : [523, 659, 783, 1046]; freqs.forEach((f,i)=>setTimeout(()=>playSound(f,'triangle',isRoyal?0.8:0.4,0.05), i*80)); },
+    fail: () => playSound(80, 'sawtooth', 0.8, 0.1)
+};
+
+function genCard() {
+    cardCounter++;
+    const isP = (cardCounter % 30 === 0), isG = (cardCounter % 10 === 0 && !isP), isS = (cardCounter % 7 === 0 && !isP && !isG);
+    if (isP) dropInterval *= 0.96; 
+    return { front: { rank: Math.floor(Math.random()*13), suit: SUITS[Math.floor(Math.random()*4)] }, back: { rank: Math.floor(Math.random()*13), suit: SUITS[Math.floor(Math.random()*4)] }, isGold: isG, isSilver: isS, isPurple: isP, timer: 30, vScale: 1, tScale: 1 };
+}
+
+function evaluate(row) {
+    const cards = row.map(c => (c.isFlipped ? {r:c.back.rank, s:c.back.suit} : {r:c.front.rank, s:c.front.suit}));
+    const ranks = cards.map(c => c.r).sort((a,b)=>a-b), suits = cards.map(c => c.s);
+    const counts = {}; ranks.forEach(x => counts[x] = (counts[x]||0)+1);
+    const v = Object.values(counts).sort((a,b)=>b-a);
+    const flush = new Set(suits).size === 1, straight = (ranks[4]-ranks[0] === 4) && (new Set(ranks).size === 5);
+    let hBonus = 1.0; row.forEach(c => { if (c.timer > 0) { if (c.isGold) hBonus *= 2.0; if (c.isSilver) hBonus *= 1.5; } });
+    let p = 10, name = "HIGH CARD", isRoyal = false;
+    if (flush && straight) { if (ranks[4] === 12) { p = 1000000; name = "ROYAL FLUSH"; isRoyal = true; } else { p = 100000; name = "ST FLUSH"; } }
+    else if (v[0] === 4) { p = 25000; name = "4 KIND"; }
+    else if (v[0] === 3 && v[1] === 2) { p = 7500; name = "FULL HOUSE"; }
+    else if (flush) { p = 3500; name = "FLUSH"; }
+    else if (straight) { p = 2000; name = "STRAIGHT"; }
+    else if (v[0] === 3) { p = 750; name = "3 KIND"; }
+    else if (v[0] === 2 && v[1] === 2) { p = 250; name = "2 PAIR"; }
+    else if (v[0] === 2) { p = 50; name = "PAIR"; }
+    if (isRoyal) { globalMult *= 1000; document.getElementById('perm-mult').innerText = globalMult.toLocaleString(); floatingMsgs.push({ x: 140, y: 150, txt: "ROYAL MULT x1000!", life: 4.0, color: '#ffd700' }); }
+    const finalPts = Math.floor(p * hBonus * globalMult);
+    if (finalPts > bestHandScore) { bestHandScore = finalPts; document.getElementById('best-hand-val').innerText = `BEST: ${name} (${finalPts.toLocaleString()})`; }
+    return { pts: finalPts, name, isRoyal };
+}
+
+function checkLines() {
+    board.forEach((row, y) => { if (row.every(c => c)) { const h = evaluate(row); score += h.pts; floatingMsgs.push({ x: 140, y: y*gridH + 20, txt: `${h.name} +${h.pts.toLocaleString()}`, life: 2.5, color: h.isRoyal ? '#ffd700' : '#2f2' }); document.getElementById('score-val').innerText = score.toLocaleString(); board.splice(y, 1); board.unshift(Array(COLS).fill(null)); sfx.clear(h.isRoyal); } });
+}
+
+function lock() { currentCard.data.isFlipped = (currentCard.data.tScale === -1); if (currentCard.data.isPurple) { globalMult *= 2.0; document.getElementById('perm-mult').innerText = globalMult.toLocaleString(); shake = 10; floatingMsgs.push({ x: 140, y: 100, txt: "MULT x2!!", life: 2.0, color: '#bf00ff' }); } board[currentCard.y][currentCard.x] = JSON.parse(JSON.stringify(currentCard.data)); sfx.thud(); checkLines(); spawn(); }
+
+function spawn() {
+    const startX = Math.floor(Math.random() * COLS);
+    if (board[0][startX]) { isGameOver = true; sfx.fail(); document.getElementById('game-over-ui').style.display='flex'; document.getElementById('final-score').innerText = "SCORE: " + score.toLocaleString(); showHighScores(); return; }
+    currentCard = { x: startX, y: 0, data: nextQueue.shift() };
+    while (nextQueue.length < 4) nextQueue.push(genCard());
+    updateQueueUI();
+}
+
+function handleInput(type) {
+    if (isGameOver || !currentCard) return;
+    if (type === 'left' && !checkCol(currentCard.x - 1, currentCard.y)) currentCard.x--;
+    if (type === 'right' && !checkCol(currentCard.x + 1, currentCard.y)) currentCard.x++;
+    if (type === 'flip') { currentCard.data.tScale *= -1; sfx.flip(); }
+    if (type === 'drop') { while(!checkCol(currentCard.x, currentCard.y + 1)) currentCard.y++; lock(); shake = 8; }
+}
+
+function checkCol(nx, ny) { return nx < 0 || nx >= COLS || ny >= ROWS || board[ny][nx] !== null; }
+
+function drawCard(c, x, y, scale) {
+    ctx.save(); ctx.translate(x*gridW+gridW/2, y*gridH+gridH/2); ctx.scale(scale, 1);
+    const face = (scale < 0) ? c.back : c.front;
+    ctx.fillStyle = c.isPurple ? '#bf00ff' : (c.timer > 0 ? (c.isGold ? '#ffd700' : (c.isSilver ? '#c0c0c0' : '#fff')) : '#fff');
+    ctx.fillRect(-gridW/2+2, -gridH/2+2, gridW-4, gridH-4);
+    if (Math.abs(scale) > 0.1) { ctx.save(); if (scale < 0) ctx.scale(-1, 1); ctx.fillStyle = (c.isPurple) ? '#fff' : COLORS[face.suit]; ctx.font = 'bold 16px Courier Prime'; ctx.textAlign = 'center'; ctx.fillText(RANKS[face.rank], 0, -5); ctx.font = '20px Courier Prime'; ctx.fillText(face.suit, 0, 15); ctx.restore(); }
+    ctx.restore();
+}
+
+function loop(t) {
+    const dt = t - lastTime; lastTime = t;
+    if (!isGameOver) {
+        dropTimer += dt; beatTimer += dt;
+        if (dropTimer > dropInterval) { if(!checkCol(currentCard.x, currentCard.y + 1)) currentCard.y++; else lock(); dropTimer = 0; }
+        if (beatTimer > dropInterval) { sfx.beat(false); setTimeout(() => sfx.beat(true), 150); beatTimer = 0; }
+        board.forEach(r => r.forEach(c => { if(c && (c.isGold || c.isSilver)) c.timer -= dt/1000; }));
+    }
+    ctx.save(); if (shake > 0) { ctx.translate(Math.random()*shake - shake/2, Math.random()*shake - shake/2); shake *= 0.85; if(shake < 0.1) shake = 0;}
+    ctx.clearRect(0, 0, 280, 440); board.forEach((r, y) => r.forEach((c, x) => { if(c) drawCard(c, x, y, (c.isFlipped ? -1 : 1)); }));
+    if(currentCard) { currentCard.data.vScale += (currentCard.data.tScale - currentCard.data.vScale) * 0.25; drawCard(currentCard.data, currentCard.x, currentCard.y, currentCard.data.vScale); }
+    floatingMsgs.forEach((p, i) => { ctx.fillStyle = p.color || '#fff'; ctx.font = `bold 12px Courier Prime`; ctx.textAlign = 'center'; ctx.fillText(p.txt, p.x, p.y); p.y -= 0.6; p.life -= 0.01; if(p.life <= 0) floatingMsgs.splice(i, 1); });
+    ctx.restore(); requestAnimationFrame(loop);
+}
+
+function saveScore() {
+    const name = document.getElementById('player-name').value || "ANON";
+    let hs = JSON.parse(localStorage.getItem('p_hs') || "[]");
+    hs.push({ name, score }); hs.sort((a,b) => b.score - a.score);
+    localStorage.setItem('p_hs', JSON.stringify(hs.slice(0, 5)));
+    document.getElementById('player-name').style.display = 'none'; showHighScores();
+}
+
+function showHighScores() {
+    const hs = JSON.parse(localStorage.getItem('p_hs') || "[]");
+    document.getElementById('hs-list').innerHTML = hs.map((s, i) => `<tr><td>${i+1}. ${s.name}</td><td style="text-align:right">${s.score.toLocaleString()}</td></tr>`).join('');
+}
+
+document.getElementById('start-btn').addEventListener('click', () => {
+    initAudio(); heartbeatMuted = document.getElementById('mute-heartbeat').checked;
+    if (audio) { audio.resume().then(() => { startGame(); }); } else { startGame(); }
+});
+
+function startGame() {
+    document.getElementById('overlay').style.display = 'none';
+    isGameOver = false; score = 0; globalMult = 1.0; nextQueue = []; board = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+    for(let i=0; i<4; i++) nextQueue.push(genCard());
+    spawn(); lastTime = performance.now(); requestAnimationFrame(loop);
+}
+
+function updateQueueUI() {
+    const container = document.getElementById('queue-container'); container.innerHTML = '';
+    nextQueue.slice(0, 3).forEach(c => {
+        const div = document.createElement('div'); div.className = 'q-card';
+        if (c.isPurple) div.style.backgroundColor = '#bf00ff'; else if (c.isGold) div.style.boxShadow = "0 0 8px var(--gold)";
+        div.style.color = c.isPurple ? '#fff' : COLORS[c.front.suit];
+        div.innerHTML = `<span>${RANKS[c.front.rank]}</span><span>${c.front.suit}</span>`;
+        container.appendChild(div);
+    });
+}
+
+// Fixed Binding
+const setupBtn = (id, act) => {
+    const el = document.getElementById(id);
+    const trigger = (e) => { e.preventDefault(); el.classList.add('pressing'); setTimeout(()=>el.classList.remove('pressing'), 80); handleInput(act); };
+    el.addEventListener('pointerdown', trigger);
+};
+setupBtn('btn-left', 'left'); setupBtn('btn-right', 'right'); setupBtn('btn-flip', 'flip'); setupBtn('btn-drop', 'drop');
+
+window.addEventListener('keydown', (e) => {
+    if(isGameOver) return;
+    if(e.key === 'ArrowLeft') handleInput('left');
+    if(e.key === 'ArrowRight') handleInput('right');
+    if(e.key === 'ArrowUp' || e.key === ' ') handleInput('drop');
+    if(e.key === 'ArrowDown' || e.key === 'Enter') handleInput('flip');
+});
+</script>
+</body>
+</html>
